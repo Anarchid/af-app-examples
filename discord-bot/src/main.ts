@@ -82,6 +82,30 @@ async function main() {
   });
   const membrane = new Membrane(adapter, {
     assistantParticipant: 'assistant',
+    hooks: {
+      beforeRequest: async (_normalized, provider) => {
+        console.log('\n[DEBUG] === PROVIDER REQUEST ===');
+        console.log('[DEBUG] Stop sequences:', JSON.stringify(provider.stopSequences));
+        console.log('[DEBUG] Messages count:', provider.messages?.length);
+        if (provider.messages && provider.messages.length > 0) {
+          const lastMsg = provider.messages[provider.messages.length - 1];
+          const content = typeof lastMsg.content === 'string'
+            ? lastMsg.content
+            : JSON.stringify(lastMsg.content);
+          // Show last 500 chars of the prefill to see what the model is continuing from
+          console.log('[DEBUG] Last message (tail):', content.slice(-500));
+        }
+        return provider;
+      },
+      afterResponse: async (response, raw) => {
+        console.log('[DEBUG] === RESPONSE ===');
+        console.log('[DEBUG] Stop reason:', response.stopReason);
+        console.log('[DEBUG] Stop sequence:', (raw as any)?.stop_sequence ?? 'none');
+        console.log('[DEBUG] Content blocks:', response.content.length);
+        console.log('[DEBUG] Raw assistant text length:', response.rawAssistantText?.length ?? 0);
+        return response;
+      },
+    },
   });
 
   // ---------------------------------------------------------------------------
@@ -115,23 +139,23 @@ Keep your responses concise and helpful. When responding to Discord messages, be
       },
     ],
     modules: [new ApiModule(), discordModule],
-    eventLogging: { persist: eventDebug, broadcast: eventDebug },
+    processLogging: { persist: eventDebug, broadcast: eventDebug },
   });
 
-  // Add event listener for console logging
-  framework.on((event) => {
+  // Add trace listener for console logging
+  framework.onTrace((event) => {
     switch (event.type) {
-      case 'inference:start':
+      case 'inference:started':
         console.log('[INFERENCE] Starting...');
         break;
-      case 'inference:complete':
+      case 'inference:completed':
         console.log('[INFERENCE] Complete');
         break;
-      case 'inference:error':
+      case 'inference:failed':
         console.error('[ERROR]', event.error);
         break;
-      case 'tool:start':
-        console.log('[TOOL]', event.toolName);
+      case 'tool:started':
+        console.log('[TOOL]', event.tool);
         break;
     }
   });

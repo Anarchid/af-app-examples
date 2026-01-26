@@ -1,0 +1,23 @@
+{
+  "name": "async-state-desync-test",
+  "version": "0.1.0",
+  "description": "Test demonstrating time-travel state desync from async callback writes",
+  "type": "module",
+  "scripts": {
+    "test": "node --test dist/test.js",
+    "test:branch-diverge": "node --test dist/branch-diverge.js",
+    "test:all": "node --test dist/test.js dist/branch-diverge.js",
+    "build": "tsc",
+    "start": "npm run build && npm test",
+    "inspect": "node dist/inspect.js"
+  },
+  "dependencies": {
+    "@connectome/agent-framework": "file:../../agent-framework",
+    "chronicle": "file:../../chronicle",
+    "membrane": "file:../../membrane"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  }
+}
