@@ -1,0 +1,20 @@
+{
+  "name": "tool-result-persistence-test",
+  "version": "0.1.0",
+  "description": "Test demonstrating tool result persistence gap in agent framework",
+  "type": "module",
+  "scripts": {
+    "test": "node --test dist/test.js",
+    "build": "tsc",
+    "start": "npm run build && npm test"
+  },
+  "dependencies": {
+    "@connectome/agent-framework": "file:../../agent-framework",
+    "chronicle": "file:../../chronicle",
+    "membrane": "file:../../membrane"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  }
+}
