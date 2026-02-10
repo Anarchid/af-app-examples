@@ -121,6 +121,7 @@ async function main() {
     token: config.discord.botToken,
     guildIds: [config.discord.guildId],
     channelIds: [config.discord.channelId],
+    autoTyping: false, // Handled by trace-based typing loop below
   });
 
   // ---------------------------------------------------------------------------
@@ -142,17 +143,63 @@ Keep your responses concise and helpful. When responding to Discord messages, be
     processLogging: { persist: eventDebug, broadcast: eventDebug },
   });
 
-  // Add trace listener for console logging
+  // ---------------------------------------------------------------------------
+  // Typing indicator management
+  // ---------------------------------------------------------------------------
+  // Discord typing indicators last ~10 seconds. We re-send every 5-8 seconds
+  // (with jitter) to keep the indicator alive throughout inference, including
+  // during tool execution pauses.
+  const MAX_TYPING_MS = 2 * 60 * 1000; // Safety cutoff
+  let activeTypingChannel: string | null = null;
+  let typingTimer: ReturnType<typeof setTimeout> | null = null;
+  let typingStartTime = 0;
+
+  function sendTypingLoop(channelId: string) {
+    if (activeTypingChannel !== channelId) return;
+    if (Date.now() - typingStartTime > MAX_TYPING_MS) {
+      stopTyping();
+      return;
+    }
+    discordClient.sendTyping(channelId).catch(() => {});
+    const delay = 5000 + Math.random() * 3000; // 5-8 seconds
+    typingTimer = setTimeout(() => sendTypingLoop(channelId), delay);
+  }
+
+  function stopTyping() {
+    if (typingTimer) {
+      clearTimeout(typingTimer);
+      typingTimer = null;
+    }
+    activeTypingChannel = null;
+  }
+
+  // Add trace listener for console logging + typing indicators
   framework.onTrace((event) => {
     switch (event.type) {
+      case 'process:received':
+        if (event.processEvent.type === 'discord:message') {
+          const channelId = (event.processEvent as { channelId?: string }).channelId;
+          if (channelId) {
+            activeTypingChannel = channelId;
+            // Immediate typing feedback before inference starts
+            discordClient.sendTyping(channelId).catch(() => {});
+          }
+        }
+        break;
       case 'inference:started':
         console.log('[INFERENCE] Starting...');
+        if (activeTypingChannel) {
+          typingStartTime = Date.now();
+          sendTypingLoop(activeTypingChannel);
+        }
         break;
       case 'inference:completed':
         console.log('[INFERENCE] Complete');
+        stopTyping();
         break;
       case 'inference:failed':
         console.error('[ERROR]', event.error);
+        stopTyping();
         break;
       case 'tool:started':
         console.log('[TOOL]', event.tool);
@@ -202,6 +249,7 @@ Keep your responses concise and helpful. When responding to Discord messages, be
   // ---------------------------------------------------------------------------
   process.on('SIGINT', async () => {
     console.log('\nShutting down...');
+    stopTyping();
     chronicleServer.close();
     await api.stop();
     await framework.stop();
